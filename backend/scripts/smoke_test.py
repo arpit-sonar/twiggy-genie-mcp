@@ -115,6 +115,50 @@ def main() -> int:
           all(x["is_open"] for x in r1.json())
           and any(not x["is_open"] for x in r2.json())
           and len(r2.json()) > len(r1.json()))
+
+    # cart + hard constraints (user = veg, peanut, Bengaluru)
+    # happy path: safe dish lands in the cart
+    r = c.post("/api/cart/items", json={"dish_id": "D0001", "qty": 1}, headers=h)
+    v = r.json()
+    check("cart: add safe dish",
+          r.status_code == 200 and v["total_qty"] == 1 and v["subtotal"] == 343
+          and v["items"][0]["name"] == "Mysore Masala Dosa", r.text[:150])
+
+    # allergen trap: Peanut Chikki (D0551) -> 409 allergen_blocked
+    r = c.post("/api/cart/items", json={"dish_id": "D0551", "qty": 1}, headers=h)
+    check("cart: allergen dish refused 409", r.status_code == 409
+          and r.json().get("error") == "allergen_blocked", str(r.status_code))
+
+    # diet break: nonveg dish for a veg user -> 409 diet_blocked
+    r = c.post("/api/cart/items", json={"dish_id": "D0002", "qty": 1}, headers=h)
+    check("cart: diet break refused 409", r.status_code == 409
+          and r.json().get("error") == "diet_blocked", str(r.status_code))
+
+    # closed restaurant (R013) -> 409 restaurant_closed
+    r = c.post("/api/cart/items", json={"dish_id": "D0301", "qty": 1}, headers=h)
+    check("cart: closed restaurant refused 409", r.status_code == 409
+          and r.json().get("error") == "restaurant_closed", str(r.status_code))
+
+    # upsert semantics: qty=2 SETS the line to 2 (not 1+2=3); budget flag flips
+    r = c.post("/api/cart/items", json={"dish_id": "D0001", "qty": 2}, headers=h)
+    v = r.json()
+    check("cart: qty upserts (set, not add)", v["items"][0]["qty"] == 2 and v["subtotal"] == 686 and v["over_budget"] is True, r.text[:150])
+
+    # one restaurant per cart: second restaurant -> 409 cart_cross_restaurant
+    r = c.post("/api/cart/items", json={"dish_id": "D0027", "qty": 1}, headers=h)
+    check("cart: cross-restaurant refused 409", r.status_code == 409
+          and r.json().get("error") == "cart_cross_restaurant", str(r.status_code))
+
+    # qty=0 removes the line
+    r = c.post("/api/cart/items", json={"dish_id": "D0001", "qty": 0}, headers=h)
+    check("cart: qty=0 removes line", r.status_code == 200
+          and r.json()["items"] == [], r.text[:150])
+
+    #clear endpoint
+    c.post("/api/cart/items", json={"dish_id": "D0001", "qty": 1}, headers=h)
+    r = c.delete("/api/cart", headers=h)
+    check("cart: clear works", r.status_code == 200
+          and r.json()["items"] == [], r.text[:150])
     
     print(f"\n{passed} passed, {failed} failed")
     return 1 if failed else 0

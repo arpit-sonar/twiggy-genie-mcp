@@ -7,7 +7,24 @@ from __future__ import annotations
 
 from ..models import Dish
 
+class CartViolation(Exception):
+    """A cart write broke a hard rule. Carries a machine-readable `code`:
+    restaurant_closed | allergen_blocked | diet_blocked | cart_cross_restaurant
 
+    The REST routers map it to HTTP 409 {"error": code}; the MCP layer will
+    surface the SAME code as a tool error.
+    """
+
+    def __init__(self, code: str, detail: str, **extra):
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+        self.extra = extra
+
+    @property
+    def payload(self) -> dict:
+        return {"error": self.code, "detail": self.detail, **self.extra}
+    
 def diet_ok(dish: Dish, diet: str) -> bool:
     """Can a user with `diet` eat this dish?
 

@@ -116,3 +116,40 @@ class MenuOut(BaseModel):
     open_hours: str
     eta_min: int
     dishes: list[DishOut]
+
+# Cart shapes
+class CartItemIn(BaseModel):
+    """One cart mutation. qty is SET (not added): multi-turn edits like
+    'make it two' pass through the single add tool. qty = 0 removes the line."""
+
+    dish_id: str
+    qty: int = Field(ge=0, le=50)
+
+
+class CartLine(BaseModel):
+    dish_id: str
+    name: str
+    price: int
+    qty: int
+    line_total: int
+    veg_type: str
+    spice_level: int
+    allergens: list[str]
+    prep_minutes: int
+
+
+class CartRestaurant(BaseModel):
+    id: str
+    name: str
+    is_open: bool
+    open_hours: str
+    eta_min: int
+
+
+class CartView(BaseModel):
+    items: list[CartLine]
+    restaurant: CartRestaurant | None
+    subtotal: int
+    total_qty: int
+    budget: int
+    over_budget: bool
