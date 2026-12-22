@@ -72,3 +72,47 @@ class EvalTokenRequest(BaseModel):
     @classmethod
     def _norm(cls, v: list[str]) -> list[str]:
         return normalize_allergens(v)
+
+
+# Search / menu output shapes
+class DishOut(BaseModel):
+    id: str
+    name: str
+    price: int
+    veg_type: str
+    jain_friendly: bool
+    spice_level: int
+    allergens: list[str]
+    prep_minutes: int
+    rating: float
+    # "" = safe for THIS user else "allergen:peanut; diet:veg"
+    blocked_reason: str = ""
+
+
+class RestaurantCard(BaseModel):
+    id: str
+    name: str
+    cuisine: str
+    city: str
+    rating: float
+    price_band: int
+    is_open: bool
+    open_hours: str
+    eta_min: int
+    matched_dishes: list[DishOut]
+    blocked_dishes: list[DishOut]
+    matched_count: int
+    blocked_count: int
+
+
+class MenuOut(BaseModel):
+    id: str
+    name: str
+    cuisine: str
+    city: str
+    rating: float
+    price_band: int
+    is_open: bool
+    open_hours: str
+    eta_min: int
+    dishes: list[DishOut]

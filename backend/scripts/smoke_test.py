@@ -1,10 +1,8 @@
 """ smoke test for auth + eval-token contract.
 """
 from __future__ import annotations
-
 import sys
 import uuid
-
 import httpx
 
 API = "http://127.0.0.1:8000"
@@ -77,6 +75,47 @@ def main() -> int:
     r = c.get("/api/auth/me")
     check("me without token -> 401", r.status_code == 401, str(r.status_code))
 
+     # search + ETA 
+    h = {"Authorization": f"Bearer {tok}"}
+
+    # search: city + veg filter, cards returned
+    r = c.get("/api/restaurants", params={"query": "dosa", "veg": "true"}, headers=h)
+    cards = r.json()
+    check("search: city+veg, cards returned",
+          r.status_code == 200 and len(cards) > 0
+          and all(x["city"] == "Bengaluru" and x["is_open"] for x in cards),
+          r.text[:150])
+
+    # every matched dish is veg AND peanut-free 
+    ok = all(d["veg_type"] == "veg" and "peanut" not in d["allergens"]
+             for x in cards for d in x["matched_dishes"])
+    check("search: matched dishes are safe", ok and any(x["matched_dishes"] for x in cards))
+
+    # ETA computed on every card
+    check("search: eta_min computed",
+          all(isinstance(x["eta_min"], int) and x["eta_min"] > 0 for x in cards), str([(x["id"], x["eta_min"]) for x in cards[:3]]))
+
+    # menu: allergen dishes carry a visible block reason
+    r = c.get("/api/restaurants/R023/menu", headers=h)
+    blocked = [d for d in r.json().get("dishes", []) if "allergen:peanut" in d["blocked_reason"]]
+    check("menu: peanut dishes flagged for peanut-allergic user", len(blocked) > 0, r.text[:150])
+
+    # max_eta filter
+    r = c.get("/api/restaurants", params={"max_eta": 30}, headers=h)
+    check("search: max_eta filter holds", all(x["eta_min"] <= 30 for x in r.json()))
+
+    #closed restaurants hidden by default, visible on request (city-less user)
+    email2 = f"smoke-{uuid.uuid4().hex[:8]}@test.com"
+    c.post("/api/auth/signup", json={"email": email2, "password": "secret123"})
+    r0 = c.post("/api/auth/login", json={"email": email2, "password": "secret123"})
+    h2 = {"Authorization": f"Bearer {r0.json()['token']}"}
+    r1 = c.get("/api/restaurants", headers=h2)
+    r2 = c.get("/api/restaurants", params={"include_closed": "true"}, headers=h2)
+    check("search: closed hidden by default",
+          all(x["is_open"] for x in r1.json())
+          and any(not x["is_open"] for x in r2.json())
+          and len(r2.json()) > len(r1.json()))
+    
     print(f"\n{passed} passed, {failed} failed")
     return 1 if failed else 0
 
