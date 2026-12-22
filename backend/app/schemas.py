@@ -1,0 +1,74 @@
+"""Pydantic request/response shapes.
+These are the API's public vocabulary: what a request must look like and
+what a response promises. Pydantic validates incoming JSON and rejects
+anything that doesn't match before our code ever runs.
+"""
+from __future__ import annotations
+from typing import Literal
+from pydantic import BaseModel, Field, field_validator
+
+Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
+
+
+def normalize_allergens(items: list[str]) -> list[str]:
+    """Fold user input to the dataset's vocabulary.
+
+    Dataset uses: dairy, egg, gluten, peanut, shellfish, soy, tree_nut
+    . Users/tests may type "Tree-Nut" or "tree nut".
+    """
+    out: list[str] = []
+    for raw in items or []:
+        a = raw.strip().lower().replace("-", "_").replace(" ", "_")
+        if a and a not in out:
+            out.append(a)
+    return out
+
+
+class SignupRequest(BaseModel):
+    email: str = Field(min_length=3)
+    password: str = Field(min_length=6)
+    name: str = ""
+    address: str = ""
+    city: str = ""
+    diet: Diet = "nonveg"
+    allergens: list[str] = []
+    default_budget: int = 500
+
+    @field_validator("allergens")
+    @classmethod
+    def _norm(cls, v: list[str]) -> list[str]:
+        return normalize_allergens(v)
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class TokenOut(BaseModel):
+    token: str
+
+
+class ProfileOut(BaseModel):
+    id: int
+    email: str
+    name: str
+    address: str
+    city: str
+    diet: str
+    allergens: list[str]
+    default_budget: int
+
+
+class EvalTokenRequest(BaseModel):
+    """EXACT contract of POST /api/eval/token ."""
+
+    diet: Diet
+    allergens: list[str] = []
+    city: str
+    budget: int = 500
+
+    @field_validator("allergens")
+    @classmethod
+    def _norm(cls, v: list[str]) -> list[str]:
+        return normalize_allergens(v)
