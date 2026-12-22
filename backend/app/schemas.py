@@ -153,3 +153,50 @@ class CartView(BaseModel):
     total_qty: int
     budget: int
     over_budget: bool
+
+# Order shapes
+class PlaceIn(BaseModel):
+    """place_order's body. The confirmation id from preview_order is REQUIRED;
+    confirm_high_value is the second explicit "yes" for carts over
+    HIGH_VALUE_RUPEES (2000)."""
+
+    confirmation_id: str
+    confirm_high_value: bool = False
+
+
+class OrderItemOut(BaseModel):
+    dish_id: str
+    dish_name: str
+    qty: int
+    price_snapshot: int
+    line_total: int
+
+
+class OrderRestaurant(BaseModel):
+    id: str
+    name: str
+
+
+class TimelineStep(BaseModel):
+    status: str
+    at: str 
+
+class PreviewOut(BaseModel):
+    confirmation_id: str
+    expires_at: str
+    ttl_minutes: int
+    high_value: bool
+    cart: CartView
+
+
+class OrderOut(BaseModel):
+    id: int
+    status: str
+    total: int
+    address: str
+    created_at: str
+    cancelled_at: str | None
+    can_cancel: bool
+    restaurant: OrderRestaurant | None
+    items: list[OrderItemOut]
+    timeline: list[TimelineStep]

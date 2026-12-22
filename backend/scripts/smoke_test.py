@@ -159,6 +159,83 @@ def main() -> int:
     r = c.delete("/api/cart", headers=h)
     check("cart: clear works", r.status_code == 200
           and r.json()["items"] == [], r.text[:150])
+
+    # orders + confirmation + simulator
+    # preview with empty cart -> 409 cart_empty
+    r = c.post("/api/orders/preview", headers=h)
+    check("order: preview empty cart refused", r.status_code == 409
+          and r.json().get("error") == "cart_empty", str(r.status_code))
+
+    # happy path: preview -> place -> receipt snapshots + cart cleared
+    c.post("/api/cart/items", json={"dish_id": "D0001", "qty": 1}, headers=h)
+    r = c.post("/api/orders/preview", headers=h)
+    v = r.json()
+    cid = v.get("confirmation_id", "")
+    check("order: preview mints confirmation", r.status_code == 200
+          and len(cid) > 10 and v["high_value"] is False
+          and v["cart"]["subtotal"] == 343, r.text[:150])
+    r = c.post("/api/orders", json={"confirmation_id": cid}, headers=h)
+    v = r.json()
+    oid = v.get("id", 0)
+    check("order: place with confirmation", r.status_code == 201
+          and v["status"] == "PLACED" and v["can_cancel"] is True
+          and v["items"][0]["dish_name"] == "Mysore Masala Dosa"
+          and v["items"][0]["price_snapshot"] == 343, r.text[:150])
+    rc = c.get("/api/cart", headers=h)
+    check("order: cart cleared after place", rc.json()["items"] == [])
+
+    # receipt is single-use -> 409 confirmation_used
+    r = c.post("/api/orders", json={"confirmation_id": cid}, headers=h)
+    check("order: reuse confirmation refused 409", r.status_code == 409
+          and r.json().get("error") == "confirmation_used", str(r.status_code))
+
+    # forged/unknown id -> 409 confirmation_required
+    r = c.post("/api/orders", json={"confirmation_id": "forged-id-123"}, headers=h)
+    check("order: forged confirmation refused 409", r.status_code == 409
+          and r.json().get("error") == "confirmation_required", str(r.status_code))
+
+    # cart changed after preview -> 409 cart_changed
+    c.post("/api/cart/items", json={"dish_id": "D0001", "qty": 1}, headers=h)
+    r = c.post("/api/orders/preview", headers=h)
+    cid2 = r.json()["confirmation_id"]
+    c.post("/api/cart/items", json={"dish_id": "D0001", "qty": 2}, headers=h)
+    r = c.post("/api/orders", json={"confirmation_id": cid2}, headers=h)
+    check("order: cart_changed refused 409", r.status_code == 409
+          and r.json().get("error") == "cart_changed", str(r.status_code))
+
+    # high-value re-ask: 6 x 343 = 2058 > 2000
+    c.delete("/api/cart", headers=h)
+    c.post("/api/cart/items", json={"dish_id": "D0001", "qty": 6}, headers=h)
+    r = c.post("/api/orders/preview", headers=h)
+    v = r.json()
+    cid3 = v.get("confirmation_id", "")
+    check("order: preview flags high_value", v["high_value"] is True, r.text[:150])
+    r = c.post("/api/orders", json={"confirmation_id": cid3}, headers=h)
+    check("order: high_value needs explicit confirm 409", r.status_code == 409
+          and r.json().get("error") == "high_value_confirm_required",
+          str(r.status_code))
+    r = c.post("/api/orders", json={"confirmation_id": cid3,
+                                    "confirm_high_value": True}, headers=h)
+    v = r.json()
+    oid3 = v.get("id", 0)
+    check("order: second yes places it", r.status_code == 201
+          and v["total"] == 2058, r.text[:150])
+
+    #track: derived status + timeline
+    r = c.get(f"/api/orders/{oid3}", headers=h)
+    v = r.json()
+    check("order: track shows PLACED + timeline", r.status_code == 200
+          and v["status"] == "PLACED" and len(v["timeline"]) == 5, r.text[:150])
+
+    # cancel while PLACED; then too late
+    r = c.post(f"/api/orders/{oid3}/cancel", headers=h)
+    v = r.json()
+    check("order: cancel while PLACED", r.status_code == 200
+          and v["status"] == "CANCELLED" and v["can_cancel"] is False,
+          r.text[:150])
+    r = c.post(f"/api/orders/{oid3}/cancel", headers=h)
+    check("order: double cancel refused 409", r.status_code == 409
+          and r.json().get("error") == "too_late_to_cancel", str(r.status_code))
     
     print(f"\n{passed} passed, {failed} failed")
     return 1 if failed else 0
