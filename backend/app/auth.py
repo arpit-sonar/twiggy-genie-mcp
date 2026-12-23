@@ -34,7 +34,16 @@ def create_token(user_id: int) -> str:
     }
     return jwt.encode(payload, settings.JWT_SECRET, algorithm="HS256")
 
-
+def decode_token(token: str) -> int | None:
+    """Verify a bearer token's seal and return its user id (None if invalid).
+    ONE verifier used by BOTH doors: REST's get_current_user and the MCP
+    middleware -- so the two can never disagree about who you are."""
+    try:
+        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=["HS256"])
+        return int(payload["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError):
+        return None
+    
 def get_current_user(
     authorization: str | None = Header(None),
     db: Session = Depends(get_db),

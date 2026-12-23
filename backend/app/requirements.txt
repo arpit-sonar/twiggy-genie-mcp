@@ -6,3 +6,5 @@ python-dotenv
 pydantic
 pyjwt
 bcrypt
+fastmcp
+httpx
