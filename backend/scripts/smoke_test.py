@@ -1,14 +1,13 @@
 """smoke test
 """
 from __future__ import annotations
-
+import os
 import sys
 import uuid
 
 import httpx
 
-API = "http://127.0.0.1:8000"
-
+API = os.environ.get("MCP_BASE", "http://127.0.0.1:8000")
 passed = 0
 failed = 0
 died = 0
