@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  
 
 from app.db import Base, SessionLocal, engine
-from app.models import Dish, Restaurant
+from app.models import CartItem,Dish, Restaurant
 
 RAW = Path(__file__).resolve().parents[2] / "data" / "raw"
 
@@ -25,6 +25,7 @@ def load() -> tuple[list, list]:
     db = SessionLocal()
     try:
         # wipe children before parents so the script is safe to re-run
+        db.query(CartItem).delete()
         db.query(Dish).delete()
         db.query(Restaurant).delete()
 
