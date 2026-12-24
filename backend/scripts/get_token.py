@@ -1,11 +1,9 @@
-"""Print a valid eval-token. No curl, no PowerShell quoting, no escaping.
+"""Print a valid eval-token.
 
     python scripts/get_token.py
     python scripts/get_token.py diet=nonveg city=Delhi budget=800
     python scripts/get_token.py allergens=peanut,gluten
 
-Prints ONLY the token on its own line, so you can copy it straight into the
-MCP Inspector header field (or into $env:TOKEN).
 Set MCP_BASE to mint against the deployed API:
     $env:MCP_BASE="https://xxx.onrender.com"
 """
