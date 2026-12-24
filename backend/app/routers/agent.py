@@ -23,10 +23,11 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..agent.script import scripted_events
+from ..agent.loop import loop_events
 from ..auth import get_current_user
 from ..db import get_db
 from ..models import User
+
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
@@ -49,7 +50,7 @@ def chat(
 
     def gen() -> Iterator[str]:
         try:
-            for event, payload in scripted_events(db, user, body.message):
+            for event, payload in loop_events(db, user, body.message,body.history):
                 yield _sse(event, payload)
         except Exception as exc:
             yield _sse("error", {"detail": f"{type(exc).__name__}: {exc}"})

@@ -8,3 +8,4 @@ pyjwt
 bcrypt
 fastmcp
 httpx
+google-genai>=1.0

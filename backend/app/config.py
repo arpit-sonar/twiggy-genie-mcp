@@ -35,6 +35,8 @@ class Settings:
     DATABASE_URL: str = _database_url()
     JWT_SECRET: str = _get("JWT_SECRET", "dev-only-secret")  
     GEMINI_API_KEY: str = _get("GEMINI_API_KEY", "")
+    GEMINI_MODEL: str = _get("GEMINI_MODEL", "gemini-3.8-flash")
+    GEMINI_MODEL_FALLBACKS: str = _get("GEMINI_MODEL_FALLBACKS", "")
     ALLOWED_ORIGINS: list[str] = [
         o.strip() for o in _get("ALLOWED_ORIGINS", "http://localhost:5173").split(",") if o.strip()
     ]
