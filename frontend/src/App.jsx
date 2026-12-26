@@ -1,3 +1,4 @@
+import React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { cancelOrder, getOrder, mintToken, placeOrder, streamChat } from './api.js'
 
@@ -27,7 +28,6 @@ export default function App() {
   const [error, setError] = useState('')
   const streamEnd = useRef(null)
 
-
   useEffect(() => {
     mintToken()
       .then(setToken)
@@ -37,7 +37,7 @@ export default function App() {
   useEffect(() => {
     streamEnd.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, trace])
-  
+
   useEffect(() => {
     if (!order || !token) return undefined
     if (FINAL.includes(order.status)) return undefined
@@ -72,10 +72,16 @@ export default function App() {
         return copy
       })
 
+    const history = messages.slice(-8).map((m) => ({
+      role: m.role === 'user' ? 'user' : 'assistant',
+      text: m.text,
+    }))
+
     try {
       await streamChat({
         message: text,
         token,
+        history,
         onEvent: (event, data) => {
           if (event === 'token') appendText(data.text || '')
           else if (event === 'tool_call')
