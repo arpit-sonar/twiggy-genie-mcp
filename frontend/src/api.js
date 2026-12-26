@@ -1,7 +1,7 @@
 // The two calls the Genie UI makes. Both carry the same bearer token as every
 // other endpoint -- identity is per-user, never a session cookie.
 
-const BASE = import.meta.env.VITE_API_BASE || ''
+const BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
 
 /** Mint a throwaway user + token for the demo (POST /api/eval/token). */
 export async function mintToken(profile = {}) {
