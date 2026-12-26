@@ -94,3 +94,26 @@ export async function placeOrder({ token, confirmationId, confirmHighValue = fal
   }
   return body
 }
+
+export async function getOrder({ token, orderId }) {
+  const res = await fetch(`${BASE}/api/orders/${orderId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const body = await res.json()
+  if (!res.ok) throw new Error(body.detail || `order ${res.status}`)
+  return body
+}
+
+export async function cancelOrder({ token, orderId }) {
+  const res = await fetch(`${BASE}/api/orders/${orderId}/cancel`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const body = await res.json()
+  if (!res.ok) {
+    const err = new Error(body.detail || body.error || `cancel ${res.status}`)
+    err.code = body.error
+    throw err
+  }
+  return body
+}
