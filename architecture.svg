@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 820" width="1320" height="820" font-family="'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Twiggy Genie architecture</title>
+  <defs>
+    <marker id="ah" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto">
+      <path d="M0,0 L7,3.5 L0,7 z" fill="#475569"/>
+    </marker>
+    <marker id="ahr" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto">
+      <path d="M0,0 L7,3.5 L0,7 z" fill="#ef4444"/>
+    </marker>
+  </defs>
+  <style>
+    .t  { font-size: 15px; font-weight: 700; fill: #0f172a; }
+    .b  { font-size: 12.5px; fill: #334155; }
+    .m  { font-size: 11px; fill: #64748b; }
+    .lbl{ font-size: 10.5px; fill: #64748b; }
+    .num{ fill: #2563eb; font-weight: 700; }
+  </style>
+
+  <rect x="0" y="0" width="1320" height="820" fill="#ffffff"/>
+
+  <!-- ===== title ===== -->
+  <text x="40" y="52" font-size="19" font-weight="700" fill="#0f172a">Twiggy Genie &#183; architecture</text>
+  <text x="40" y="78" font-size="12.5" fill="#64748b">three doors, one rulebook &#183; the model chooses and explains, the server computes and enforces</text>
+
+  <!-- ===== door 1: React chat UI ===== -->
+  <rect x="40" y="120" width="200" height="155" rx="12" fill="#eef2ff" stroke="#6366f1" stroke-width="1.75"/>
+  <text class="t" x="140" y="150" text-anchor="middle">React chat UI</text>
+  <text class="b" x="140" y="180" text-anchor="middle">streamed reply text</text>
+  <text class="b" x="140" y="202" text-anchor="middle">tool cards (real args)</text>
+  <text class="b" x="140" y="224" text-anchor="middle">Yes / No card</text>
+  <text class="b" x="140" y="246" text-anchor="middle">order tracker, 10 s poll</text>
+  <text class="m" x="140" y="266" text-anchor="middle">frontend on Vercel</text>
+
+  <!-- ===== door 2: MCP client ===== -->
+  <rect x="40" y="300" width="200" height="115" rx="12" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.75"/>
+  <text class="t" x="140" y="330" text-anchor="middle">MCP client</text>
+  <text class="b" x="140" y="358" text-anchor="middle">Claude &#183; ChatGPT</text>
+  <text class="b" x="140" y="380" text-anchor="middle">Gemini &#183; Inspector</text>
+  <text class="m" x="140" y="402" text-anchor="middle">one endpoint: /mcp</text>
+
+  <!-- ===== door 3: HTTP client ===== -->
+  <rect x="40" y="440" width="200" height="115" rx="12" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.75"/>
+  <text class="t" x="140" y="470" text-anchor="middle">HTTP client</text>
+  <text class="b" x="140" y="498" text-anchor="middle">curl &#183; mobile &#183; any language</text>
+  <text class="b" x="140" y="520" text-anchor="middle">JWT per user</text>
+  <text class="m" x="140" y="542" text-anchor="middle">REST /api/*</text>
+
+  <!-- ===== adapter: routers/agent.py ===== -->
+  <rect x="300" y="120" width="190" height="155" rx="12" fill="#f8fafc" stroke="#475569" stroke-width="1.75"/>
+  <text class="t" x="395" y="150" text-anchor="middle">routers/agent.py</text>
+  <text class="b" x="395" y="180" text-anchor="middle">POST /api/agent/chat</text>
+  <text class="b" x="395" y="202" text-anchor="middle">SSE: tool_call, tool_result,</text>
+  <text class="b" x="395" y="224" text-anchor="middle">token, cart, done</text>
+  <text class="m" x="395" y="252" text-anchor="middle">streams, never decides</text>
+
+  <!-- ===== adapter: mcp_server.py ===== -->
+  <rect x="300" y="300" width="190" height="115" rx="12" fill="#f8fafc" stroke="#475569" stroke-width="1.75"/>
+  <text class="t" x="395" y="330" text-anchor="middle">mcp_server.py</text>
+  <text class="b" x="395" y="358" text-anchor="middle">8 named tools</text>
+  <text class="m" x="395" y="386" text-anchor="middle">thin adapter, no rules</text>
+
+  <!-- ===== adapter: routers/*.py ===== -->
+  <rect x="300" y="440" width="190" height="115" rx="12" fill="#f8fafc" stroke="#475569" stroke-width="1.75"/>
+  <text class="t" x="395" y="470" text-anchor="middle">routers/*.py</text>
+  <text class="b" x="395" y="498" text-anchor="middle">auth &#183; restaurants</text>
+  <text class="b" x="395" y="520" text-anchor="middle">cart &#183; orders</text>
+  <text class="m" x="395" y="542" text-anchor="middle">one address per action</text>
+
+  <!-- ===== agent/loop.py ===== -->
+  <rect x="545" y="120" width="285" height="195" rx="12" fill="#fff7ed" stroke="#f97316" stroke-width="1.75"/>
+  <text class="t" x="565" y="150"><tspan class="num"> </tspan>agent/loop.py</text>
+  <text class="b" x="565" y="176">Gemini planner, 7 functions</text>
+  <text class="b" x="565" y="198">MAX_STEPS=6 &#183; temp 0.2</text>
+  <text class="b" x="565" y="220" font-weight="700">no place_order tool</text>
+  <text class="b" x="565" y="242">prose stripped of &#8377; figures</text>
+  <text class="b" x="565" y="264">result of a tool = data, not order</text>
+  <text class="m" x="565" y="292">policy lives in the prompt</text>
+
+  <!-- ===== services/ ===== -->
+  <rect x="545" y="345" width="285" height="215" rx="12" fill="#f0fdf4" stroke="#10b981" stroke-width="1.75"/>
+  <text class="t" x="565" y="375">services/ &#8212; the truth</text>
+  <text class="b" x="565" y="400">search &#183; cart &#183; orders</text>
+  <text class="b" x="565" y="422">constraints.py: allergen, veg,</text>
+  <text class="b" x="565" y="444">closed restaurant, budget</text>
+  <text class="b" x="565" y="466">receipt minting: single use,</text>
+  <text class="b" x="565" y="488">10 min, hashed to the cart</text>
+  <text class="b" x="565" y="510">status derived from the clock</text>
+  <text class="m" x="565" y="538">shared by all three doors</text>
+
+  <!-- ===== Gemini API ===== -->
+  <rect x="880" y="120" width="330" height="115" rx="12" fill="#fff7ed" stroke="#f97316" stroke-width="1.75"/>
+  <text class="t" x="1045" y="150" text-anchor="middle">Google Gemini API</text>
+  <text class="b" x="1045" y="178" text-anchor="middle">gemini-3.5-flash-lite</text>
+  <text class="b" x="1045" y="200" text-anchor="middle">+ fallbacks: 3.6-flash &#183; 3.1-flash-lite</text>
+  <text class="m" x="1045" y="222" text-anchor="middle">the only non-deterministic part</text>
+
+  <!-- ===== fallback: script.py ===== -->
+  <rect x="880" y="255" width="330" height="95" rx="12" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.75"/>
+  <text class="t" x="1045" y="283" text-anchor="middle" font-size="13.5">model unavailable?</text>
+  <text class="b" x="1045" y="307" text-anchor="middle">no key &#183; 404 &#183; 503 &#183; timeout &#8594; script.py</text>
+  <text class="b" x="1045" y="328" text-anchor="middle">deterministic planner, reason printed</text>
+
+  <!-- ===== database ===== -->
+  <rect x="880" y="370" width="330" height="105" rx="12" fill="#f0fdf4" stroke="#10b981" stroke-width="1.75"/>
+  <text class="t" x="1045" y="398" text-anchor="middle">SQLite / Postgres</text>
+  <text class="b" x="1045" y="424" text-anchor="middle">users &#183; catalog &#183; cart</text>
+  <text class="b" x="1045" y="446" text-anchor="middle">orders &#183; confirmation tokens</text>
+  <text class="m" x="1045" y="465" text-anchor="middle">SQLAlchemy, one engine</text>
+
+  <!-- ===== guardrails ===== -->
+  <rect x="880" y="495" width="330" height="120" rx="12" fill="#fef2f2" stroke="#ef4444" stroke-width="1.75"/>
+  <text class="t" x="1045" y="522" text-anchor="middle" font-size="13.5" fill="#b91c1c">the server disposes</text>
+  <text class="b" x="1045" y="546" text-anchor="middle">allergen &#183; veg &#183; budget in code</text>
+  <text class="b" x="1045" y="568" text-anchor="middle">&#8377;2000+ needs a second yes</text>
+  <text class="b" x="1045" y="590" text-anchor="middle" font-weight="700">no order without a receipt</text>
+
+  <!-- ===== arrows: doors -> adapters ===== -->
+  <line x1="244" y1="197" x2="294" y2="197" stroke="#475569" stroke-width="1.75" marker-end="url(#ah)"/>
+  <text class="lbl" x="269" y="188" text-anchor="middle">SSE</text>
+
+  <line x1="244" y1="357" x2="294" y2="357" stroke="#475569" stroke-width="1.75" marker-end="url(#ah)"/>
+  <text class="lbl" x="269" y="348" text-anchor="middle">8 tools</text>
+
+  <line x1="244" y1="497" x2="294" y2="497" stroke="#475569" stroke-width="1.75" marker-end="url(#ah)"/>
+  <text class="lbl" x="269" y="488" text-anchor="middle">JSON</text>
+
+  <!-- ===== adapters -> brain / services ===== -->
+  <line x1="494" y1="197" x2="539" y2="197" stroke="#475569" stroke-width="1.75" marker-end="url(#ah)"/>
+  <text class="lbl" x="516" y="188" text-anchor="middle">plan</text>
+
+  <path d="M494,357 H520 V400 H539" fill="none" stroke="#475569" stroke-width="1.75" marker-end="url(#ah)"/>
+
+  <path d="M494,497 H520 V470 H539" fill="none" stroke="#475569" stroke-width="1.75" marker-end="url(#ah)"/>
+
+  <!-- loop -> services -->
+  <line x1="687" y1="319" x2="687" y2="339" stroke="#475569" stroke-width="1.75" marker-end="url(#ah)"/>
+  <text class="lbl" x="740" y="333" text-anchor="middle">tool calls</text>
+
+  <!-- loop -> Gemini -->
+  <line x1="834" y1="175" x2="874" y2="175" stroke="#475569" stroke-width="1.75" marker-end="url(#ah)"/>
+  <text class="lbl" x="854" y="166" text-anchor="middle">prompt</text>
+
+  <!-- loop -> fallback (dashed) -->
+  <path d="M834,300 H874" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+  <text class="lbl" x="854" y="292" text-anchor="middle" font-style="italic">on failure</text>
+
+  <!-- fallback -> services (dashed) -->
+  <path d="M880,340 H866 V430 H834" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+
+  <!-- services -> database -->
+  <line x1="834" y1="420" x2="874" y2="420" stroke="#475569" stroke-width="1.75" marker-end="url(#ah)"/>
+  <text class="lbl" x="854" y="411" text-anchor="middle">SQL</text>
+
+  <!-- services -> guardrails -->
+  <line x1="834" y1="520" x2="874" y2="545" stroke="#475569" stroke-width="1.75" marker-end="url(#ah)"/>
+  <text class="lbl" x="858" y="512" text-anchor="middle">rules</text>
+
+  <!-- ===== lifecycle band ===== -->
+  <text class="m" x="40" y="618">one order, four calls &#8212; steps 1-3 are the model's, step 4 is the human's</text>
+
+  <rect x="40" y="630" width="285" height="110" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.75"/>
+  <text class="t" x="60" y="658"><tspan class="num">1 &#183; </tspan>search_restaurants</text>
+  <text class="b" x="60" y="682">veg &#183; max_eta &#183; budget</text>
+  <text class="b" x="60" y="704">allergens filtered before the</text>
+  <text class="b" x="60" y="724">model ever sees the menu</text>
+
+  <rect x="345" y="630" width="285" height="110" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.75"/>
+  <text class="t" x="365" y="658"><tspan class="num">2 &#183; </tspan>add_to_cart</text>
+  <text class="b" x="365" y="682">validate_add: allergen &#183; veg &#183;</text>
+  <text class="b" x="365" y="704">closed &#183; one restaurant per cart</text>
+  <text class="b" x="365" y="724">a refusal is a 409 with a code</text>
+
+  <rect x="650" y="630" width="285" height="110" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.75"/>
+  <text class="t" x="670" y="658"><tspan class="num">3 &#183; </tspan>preview_order</text>
+  <text class="b" x="670" y="682">server mints confirmation_id</text>
+  <text class="b" x="670" y="704">single use &#183; 10 min &#183; hashed</text>
+  <text class="b" x="670" y="724">to the exact cart it priced</text>
+
+  <rect x="955" y="630" width="285" height="110" rx="10" fill="#fef2f2" stroke="#ef4444" stroke-width="1.75"/>
+  <text class="t" x="975" y="658" fill="#b91c1c"><tspan class="num" font-weight="700">4 &#183; </tspan>place_order</text>
+  <text class="b" x="975" y="682">only after the human says Yes</text>
+  <text class="b" x="975" y="704" font-weight="700">the agent has no such tool</text>
+  <text class="b" x="975" y="724">forged or reused id &#8594; 409</text>
+
+  <line x1="327" y1="685" x2="339" y2="685" stroke="#475569" stroke-width="1.75" marker-end="url(#ah)"/>
+  <line x1="632" y1="685" x2="644" y2="685" stroke="#475569" stroke-width="1.75" marker-end="url(#ah)"/>
+  <line x1="937" y1="685" x2="949" y2="685" stroke="#ef4444" stroke-width="1.75" marker-end="url(#ahr)"/>
+
+  <!-- ===== legend ===== -->
+  <text class="m" x="40" y="772">Solid arrows &#8594; requests and reads &#183; dashed &#8594; model calls and fallbacks &#183; red &#8594; the irreversible step</text>
+  <text class="m" x="40" y="792">REST 37/0 &#183; MCP 17/0 &#183; agent 6/6 &#183; every rule above is enforced in code, not asked for in a prompt</text>
+</svg>
