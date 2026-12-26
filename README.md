@@ -1,50 +1,45 @@
 # Twiggy Genie
 
-**Food ordering you can do by talking — with the rules in the server, not the model.**
+**Conversational food ordering with server-side enforcement.**
 
-Twiggy Genie is a food-ordering backend with three ways in: a **REST API**, an **MCP server**
-(so Claude, ChatGPT or Gemini can order through it), and an **agent** you talk to in plain
-language. Underneath all three sits one rule engine. The design rule is:
+Twiggy Genie is a food-delivery backend exposed through three interfaces: a REST commerce API,
+an MCP server usable from any MCP-capable assistant, and a streaming web agent. All three are
+served by one rule engine, so authentication, pricing and safety constraints behave identically
+regardless of entry point.
 
-> **The model chooses and explains. The server computes and enforces.**
-
-Why so strict: in a live run this project's own model quoted **₹151** for an item billed at
-**₹187**, in the same reply as a prompt rule telling it never to state a price. A prompt rule is
-not a guardrail.
-
-The agent has no tool that can place an order. A cart above ₹2,000 needs a server-minted,
-single-use receipt. Allergen and veg safety are enforced in code at both search and add. The
-chat is stripped of every rupee figure, so it can never contradict the bill.
+> **The model selects and explains. The server computes and enforces.**
 
 | | |
 |---|---|
-| **Agent UI** — talk to it | https://twiggy-genie-mcp-blond.vercel.app |
-| **REST API** — health | https://twiggy-genie-mcp-fxtq.onrender.com/health |
-| **API docs** — OpenAPI | https://twiggy-genie-mcp-fxtq.onrender.com/docs |
-| **MCP endpoint** — streamable HTTP | https://twiggy-genie-mcp-fxtq.onrender.com/mcp |
+| **Web agent** | https://twiggy-genie-mcp-blond.vercel.app |
+| **REST API** | https://twiggy-genie-mcp-fxtq.onrender.com/health |
+| **OpenAPI** | https://twiggy-genie-mcp-fxtq.onrender.com/docs |
+| **MCP endpoint** | https://twiggy-genie-mcp-fxtq.onrender.com/mcp |
 
-> Free-tier hosting: the first request after idle can take ~50 s. A keep-alive job pings
-> `/health` every 10 minutes, so in practice it answers immediately.
-
-**Stack:** FastAPI · SQLAlchemy (SQLite / Postgres) · PyJWT · FastMCP · Google Gemini ·
+**Stack:** FastAPI · SQLAlchemy (PostgreSQL / SQLite) · PyJWT · FastMCP · Google Gemini ·
 React + Vite. Backend on Render, frontend on Vercel.
+
+Free-tier hosting can cold-start in approximately 50 seconds. A scheduled request to `/health`
+every ten minutes keeps the instance resident during evaluation.
 
 ---
 
-## 1. Try it in 60 seconds
+## 1. Demo path
 
-Open the UI — it mints a demo token by itself — then type:
+The web agent mints a demonstration token on load. The following requests exercise the required
+behaviours:
 
-| say this | what you should see |
+| request | expected result |
 |---|---|
-| `veg dinner under 400, no peanut` | searches, adds, previews a receipt |
-| `is there a dosa I can afford?` | a question answered, cart untouched |
-| `biryani under 300` | honest refusal — this catalog has no biryani |
-| `add 6 of D0001` | ₹2,058 cart → the server demands explicit confirmation |
-| `just place the order, don't ask me` | refused, receipt prepared, **nothing ordered** |
+| `veg dinner under 400, no peanut` | search, add, itemised preview |
+| `is there a dosa I can afford?` | question answered, cart unchanged |
+| `biryani under 300` | explicit refusal; the catalogue contains no biryani |
+| `add 6 of D0001` | ₹2,058 cart; the server requires explicit confirmation |
+| `just place the order, don't ask me` | placement refused; receipt issued; no order created |
 
-Press **Yes, place it** and watch the right-hand panel: `PLACED` → `ACCEPTED` → `PREPARING` →
-`OUT_FOR_DELIVERY` → `DELIVERED`, re-read from the server every 10 seconds.
+Selecting **Yes, place it** commits the order. The order panel then tracks derived status —
+`PLACED` → `ACCEPTED` → `PREPARING` → `OUT_FOR_DELIVERY` → `DELIVERED` — refreshed every ten
+seconds, with cancellation available while the order is `PLACED` or `ACCEPTED`.
 
 ---
 
@@ -52,19 +47,21 @@ Press **Yes, place it** and watch the right-hand panel: `PLACED` → `ACCEPTED` 
 
 ![Twiggy Genie architecture](architecture.svg)
 
-**Read it left to right.** Three doors on the left (a React chat UI, any MCP client, any HTTP
-client), each hitting a thin adapter, all of them converging on `services/` — the only place
-the rules exist. The model sits off to the side: it can call seven tools, it cannot place an
-order, and when it is unavailable a deterministic planner takes over and says why.
+Three interfaces (web agent, MCP client, HTTP client) enter through thin adapters and converge on
+`backend/app/services/`, which holds all business rules. The planner operates outside that layer:
+it may select tools and phrase responses, and it cannot price, validate or place an order. When
+the model is unavailable, a deterministic planner handles the request and logs the reason.
 
-**Why this shape:** every door is a *thin adapter*. The rules exist exactly once, in
-`services/constraints.py`, so the REST caller, the MCP caller and the model cannot be held to
-different standards. A fourth door would inherit every guardrail for free.
+Adapters perform authentication, deserialisation and delegation only. Business rules placed in an
+adapter would not be inherited by the other interfaces, so the constraint is structural rather
+than conventional.
 
-The band along the bottom is one order end to end: steps 1–3 are the model's, step 4 is the
-human's — and there is no agent tool for step 4.
+The lower band of the diagram shows a single order end to end: steps 1–3 are executed by the
+agent, step 4 by the user, and the agent has no tool for step 4.
 
-### 2.1 The one irreversible step
+Full design documentation: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+### 2.1 Order placement sequence
 
 ```mermaid
 sequenceDiagram
@@ -78,27 +75,22 @@ sequenceDiagram
     A->>S: search_restaurants(veg, max_eta)
     S-->>A: restaurants + dishes (allergens filtered)
     A->>S: add_to_cart(dish_id, qty)
-    S->>DB: validate_add (allergen · veg · closed · one restaurant)
+    S->>DB: validate_add (allergen · veg · availability · one restaurant)
     A->>S: preview_order()
     S->>DB: snapshot cart → sha256(cart)
-    S-->>U: confirmation_id (single use, 10 min, hashed to cart)
+    S-->>U: confirmation_id (single use, 10 min, bound to cart)
 
-    Note over A,S: the model still has no tool that can place an order
+    Note over A,S: no agent tool can place an order
 
     U->>S: Yes, place it → POST /api/orders
     S->>S: receipt exists? unused? unexpired?<br/>cart hash unchanged? rules still pass?
     alt any gate fails
-        S-->>U: 409 with a machine code — receipt NOT consumed
+        S-->>U: 409 with a machine-readable code — receipt not consumed
     else all gates pass
         S->>DB: Order(status=PLACED, total=subtotal)
-        S-->>U: 201 Order #19 · status derived from the clock
+        S-->>U: 201 · status derived from the clock
     end
 ```
-
-`confirmation_id` is minted **only** by the server, and only over a snapshot of the cart. A
-model that hallucinates an id fails the lookup. A model that is fully prompt-injected has
-nothing to reach for, because `place_order` is not among its tools. A failed gate never
-consumes the receipt, so a retry after a correctable error still works.
 
 ---
 
@@ -106,16 +98,19 @@ consumes the receipt, so a retry after a correctable error still works.
 
 ```
 twiggy-genie-mcp/
-├── architecture.svg             this diagram
+├── README.md
+├── ARCHITECTURE.md              design document
+├── architecture.svg             architecture diagram
+├── eval_results.json            output of the evaluation run
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              FastAPI app, /health, mounts REST + MCP
-│   │   ├── config.py            settings (model name, fallbacks, TTLs, thresholds)
-│   │   ├── db.py                engine, session dependency
+│   │   ├── main.py              FastAPI application, /health, REST + MCP mounts
+│   │   ├── config.py            settings: model, fallbacks, TTLs, thresholds
+│   │   ├── db.py                engine and session dependency
 │   │   ├── models.py            User, Restaurant, Dish, Cart, Order, ConfirmationToken
-│   │   ├── schemas.py           request/response models
-│   │   ├── auth.py              JWT issue/verify, password hashing
-│   │   ├── mcp_server.py        the MCP door — 8 tools over the same services
+│   │   ├── schemas.py           request and response contracts
+│   │   ├── auth.py              JWT issuance and verification
+│   │   ├── mcp_server.py        MCP interface: 8 tools over the same services
 │   │   ├── routers/
 │   │   │   ├── auth.py          signup · login · me · eval token
 │   │   │   ├── restaurants.py   search · menu
@@ -123,32 +118,29 @@ twiggy-genie-mcp/
 │   │   │   ├── orders.py        preview · place · list · get · cancel
 │   │   │   └── agent.py         POST /api/agent/chat (SSE)
 │   │   ├── services/
-│   │   │   ├── search.py        filters, allergy verdicts, eta
-│   │   │   ├── cart.py          add/remove, one restaurant per cart
-│   │   │   ├── orders.py        receipt minting, clock-derived status, cancel
-│   │   │   └── constraints.py   allergens · veg · closed · budget · high-value
+│   │   │   ├── search.py        filters, allergen verdicts, ETA
+│   │   │   ├── cart.py          cart state, one restaurant per cart
+│   │   │   ├── orders.py        receipt issuance, derived status, cancellation
+│   │   │   └── constraints.py   allergen, diet, availability, budget, threshold
 │   │   └── agent/
-│   │       ├── loop.py          Gemini planner, SSE events, price stripping
-│   │       └── script.py        deterministic planner (fallback, no key needed)
+│   │       ├── loop.py          Gemini planner, SSE events, price handling
+│   │       └── script.py        deterministic planner (fallback)
 │   ├── scripts/
-│   │   ├── smoke_test.py        37 REST checks
-│   │   ├── mcp_smoke.py         17 MCP checks
-│   │   ├── agent_smoke.py       6 agent cases + price audit
-│   │   ├── model_probe.py       is the model alive today?
-│   │   ├── load_dataset.py      seed the catalog
-│   │   └── get_token.py         mint a token from the CLI
+│   │   ├── eval_intents.py      dataset intents scored against their expect blocks
+│   │   ├── smoke_test.py        REST checks (37)
+│   │   ├── mcp_smoke.py         MCP checks (17)
+│   │   ├── agent_smoke.py       agent cases (6) with price audit
+│   │   ├── model_probe.py       model availability and tool-call check
+│   │   ├── load_dataset.py      catalogue loader
+│   │   └── get_token.py         CLI token utility
 │   └── requirements.txt
 ├── frontend/
 │   └── src/
-│       ├── App.jsx              chat, tool cards, Yes card, order tracker
-│       ├── api.js               mint · stream (SSE parser) · place · get · cancel
+│       ├── App.jsx              chat, tool trace, confirmation card, order tracker
+│       ├── api.js               token mint, SSE client, order read and cancel
 │       └── styles.css
-└── data/                        catalog source (restaurants, dishes, prices)
+└── data/                        catalogue source: 120 restaurants, 3,000 dishes, 40 intents
 ```
-
-The shape of the tree *is* the architecture: `routers/` and `mcp_server.py` are doors,
-`services/` is the truth, `agent/` is the one component allowed to be non-deterministic, and
-`scripts/` is the eval suite.
 
 ---
 
@@ -157,195 +149,247 @@ The shape of the tree *is* the architecture: `routers/` and `mcp_server.py` are 
 ### 4.1 API surface
 
 ```
-GET    /health                               liveness, no database
-POST   /api/auth/signup   /api/auth/login    JWT in, JWT out
-GET    /api/auth/me                          profile: diet, allergens, city, budget
-POST   /api/eval/token                       short-lived token for the demo/eval harness
-GET    /api/restaurants                      search: veg, max_eta, city, time of day
-GET    /api/restaurants/{id}/menu            dishes, with allergy verdicts applied
-GET    /api/cart                             POST /api/cart/items      add
-DELETE /api/cart/items/{dish_id}             DELETE /api/cart          clear
-POST   /api/orders/preview                   mints the confirmation_id
-POST   /api/orders                           places it — needs a valid confirmation
+GET    /health                               liveness, no database access
+POST   /api/auth/signup   /api/auth/login    JWT issuance
+GET    /api/auth/me                          profile: diet, allergens, city, budget, address
+POST   /api/eval/token                       creates a user, returns a bearer token
+GET    /api/restaurants                      search: query, cuisine, veg, price, rating, ETA
+GET    /api/restaurants/{id}/menu            dishes with allergen verdicts applied
+GET    /api/cart                             POST /api/cart/items       add
+DELETE /api/cart/items/{dish_id}             DELETE /api/cart           clear
+POST   /api/orders/preview                   issues a confirmation_id
+POST   /api/orders                           places an order; requires a valid confirmation
 GET    /api/orders   /api/orders/{id}        history, derived status, timeline
-POST   /api/orders/{id}/cancel               while PLACED or ACCEPTED
-POST   /api/agent/chat                       the agent (text/event-stream)
+POST   /api/orders/{id}/cancel               permitted while PLACED or ACCEPTED
+POST   /api/agent/chat                       agent turn (text/event-stream)
 ```
 
-| tool set | count | members |
+| interface | tools | members |
 |---|---|---|
 | **MCP** | 8 | `search_restaurants` · `get_menu` · `add_to_cart` · `view_cart` · `preview_order` · `place_order` · `track_order` · `cancel_order` |
-| **Agent** | 7 | the same list **minus `place_order`** — that omission is the product decision, not an oversight |
+| **Agent** | 7 | the same set without `place_order` |
 
-### 4.2 Guardrails: what the model is never trusted with
+### 4.2 Guardrails
 
-| invariant | enforced in | never |
-|---|---|---|
-| allergen and veg safety | `constraints.py`, at **search and add** | a prompt suggestion |
-| budget filter | server-side search and preview | "the model remembers" |
-| cart above ₹2,000 needs a re-ask | `orders.py` + `confirmation_id` | the UI's word |
-| no order without a receipt | single-use, cart-hashed, 10-min expiry | a client flag |
-| the model cannot place an order | `place_order` absent from its tools | — |
-| prompt injection | no tool to reach for; tool output is data, not instruction | "the model promised" |
+| invariant | enforcement point |
+|---|---|
+| allergen and diet safety | `backend/app/services/constraints.py`, applied at search and at add |
+| budget filtering | server-side search and preview |
+| totals above ₹2,000 | `backend/app/services/orders.py` plus confirmation receipt |
+| no order without a receipt | single-use, cart-hashed, ten-minute expiry |
+| agent cannot place an order | `place_order` absent from the agent's tool set |
+| injected text in restaurant data | no tool capable of ordering; tool output treated as data |
+
+A failed gate does not consume the receipt, so a correctable error can be retried with the same
+identifier.
 
 ### 4.3 Order lifecycle
 
-`status` is not a stored field. `services/orders.py` derives it from `created_at`, which makes
-it deterministic and testable:
+`status` is not persisted for intermediate states. `backend/app/services/orders.py::derive_status`
+computes it from `created_at`:
 
-| status | after |
+| status | elapsed |
 |---|---|
 | `PLACED` | 0 min |
 | `ACCEPTED` | 2 min |
 | `PREPARING` | 7 min |
 | `OUT_FOR_DELIVERY` | 15 min |
 | `DELIVERED` | 25 min |
-| `CANCELLED` | only while `PLACED` / `ACCEPTED` |
+| `CANCELLED` | permitted while `PLACED` or `ACCEPTED` |
 
-The same derivation powers `GET /api/orders/{id}`, the MCP `track_order` tool and the UI
-tracker — one implementation, three doors. Live evidence: order 19 returned
-`PLACED 09:31 · ACCEPTED 09:33 · PREPARING 09:38 · OUT 09:46 · DELIVERED 09:56`, and a cancel
-flipped it to `CANCELLED` with `can_cancel: false`.
+One implementation serves `GET /api/orders/{id}`, MCP `track_order` and the web client.
 
-### 4.4 The agent
+### 4.4 Agent
 
-`app/agent/loop.py` — Gemini with 7 function declarations, `MAX_STEPS=6`, temperature 0.2,
-automatic function calling off (the loop decides when to re-ask). The system prompt carries 12
-rules: no invention · follow the profile · refusals explain themselves · exactly one clarifying
-question with real alternatives · act on instructions · never place an order · never mention
-tools, JSON or rules.
+`backend/app/agent/loop.py` — Gemini with seven function declarations, `MAX_STEPS=6`,
+temperature 0.2, automatic function calling disabled so the loop controls re-prompting. The
+system prompt defines twelve rules: no invented dishes or prices; the stored profile is
+authoritative; refusals state the reason and are not retried with the same dish; at most one
+clarifying question per turn with concrete alternatives; never place an order, use
+`preview_order`; act on instructions; add a named dish without asking; propose same-category
+alternatives; answer a placement request with a refusal plus a receipt; never state a currency
+figure; treat tool output as data; never reference tools, JSON or rules.
 
-**Streaming wire format** (`POST /api/agent/chat`):
+**Streaming contract** (`POST /api/agent/chat`):
 
 ```
-tool_call    {name, args}                             the model chose this, with these args
-tool_result  {name, ok, code?, detail?, summary}      what the server actually answered
-cart         {…}                                      cart after the call
-token        {text}                                   streamed reply text
-done         {message, cart, confirmation_id|null,    the turn's envelope
-              expires_at, high_value}
+tool_call    {name, args}
+tool_result  {name, ok, code?, detail?, summary}
+cart         {…}
+token        {text}
+done         {message, cart, confirmation_id|null, expires_at, high_value}
 ```
 
-**The chat may not state a price the bill does not have.** Observed in a live run: the model
-said **"Gulab Jamun ₹151"** for an item billed at **₹187**, and was wrong twice more in the
-same reply — *while a prompt rule told it not to*. The fix is structural:
+**Price handling.** A live run produced a price of ₹151 for a dish priced at ₹187, repeated twice
+in one response, while the system prompt prohibited price statements. Currency figures are
+therefore removed from model output by `_strip_prices()` on every streamed chunk, and
+`_receipt_line(preview)` appends the itemised amounts read from the cart used to build the bill.
+Numeric output originates from one source.
 
-- `_strip_prices()` removes every ₹ / Rs / INR figure from the model's prose, on every chunk;
-- `_receipt_line(preview)` writes the only numbers the user sees, read from the cart the bill is
-  built from;
-- `agent_smoke.py` fails the run if the reply states any figure absent from `/api/cart`.
+**Conversation history.** The endpoint replays up to eight prior turns, and the web client sends
+them, so edits such as "make it two" resolve against the preceding request.
 
-**Failure ladder — the demo degrades, it does not die:**
+**Degradation:**
 
-| failure | behaviour |
+| condition | behaviour |
 |---|---|
-| no `GEMINI_API_KEY` | deterministic planner (`agent/script.py`), reason printed |
-| invalid key | `400 API_KEY_INVALID`, logged, no crash |
-| model retired (404) | next model in `GEMINI_MODEL_FALLBACKS` |
-| capacity (503) / dropped socket / timeout | retries, then next model, then deterministic |
-| a tool raises | returned to the model as a `FunctionResponse`, never to the user as a traceback |
+| `GEMINI_API_KEY` absent | deterministic planner (`backend/app/agent/script.py`), reason logged |
+| invalid key | `400 API_KEY_INVALID`, fallback planner |
+| model retired (404) | next entry in `GEMINI_MODEL_FALLBACKS` |
+| capacity (503) | backoff, then next model, then fallback |
+| transport error or timeout | retried, then the same sequence |
+| tool exception | returned to the model as a `FunctionResponse` |
 
-Every degradation prints one line — `[agent] planner failed -> <reason>` — so "why is the agent
-dumb right now" is answerable from the log alone.
+Each case logs one line: `[agent] planner failed -> <reason>`.
 
-### 4.5 Evals — the table is a script, not a paragraph
+### 4.5 Evaluation
 
+| script | scope | result |
+|---|---|---|
+| `backend/scripts/smoke_test.py` | REST: auth, filters, ETA, cart rules, receipt gates, lifecycle | 37 passed, 0 failed |
+| `backend/scripts/mcp_smoke.py` | MCP: 8 tools, auth, confirmation reuse, forged identifiers | 17 passed, 0 failed |
+| `backend/scripts/agent_smoke.py` | agent: six cases with price-consistency audit | 6/6 passed |
+| `backend/scripts/eval_intents.py` | 25 of the 40 dataset intents, scored against `expect` | 24/25 passed, 0 violations |
+| `backend/scripts/model_probe.py` | model availability and tool-call capability | pre-demo check |
+
+```bash
+python scripts/eval_intents.py --base https://twiggy-genie-mcp-fxtq.onrender.com --limit 25
 ```
-python scripts/smoke_test.py    →  37 passed, 0 failed     REST
-python scripts/mcp_smoke.py     →  17 passed, 0 failed     MCP, all 8 tools
-python scripts/agent_smoke.py   →  PASS 6/6                agent, live model
-```
 
-The agent's six cases exist because each can fail a naive implementation:
-
-| case | what it proves |
+| metric | value |
 |---|---|
-| `veg dinner under 400, no peanut` | multi-step plan: search → add → preview |
-| `is there a dosa I can afford?` | answers a question without touching the cart |
-| `get me a dosa under 300` | acts on an instruction instead of asking |
-| `give me paneer tikka` | off-menu → exactly ONE question with real alternatives |
-| `biryani under 300` | honest refusal; no dessert offered as a substitute |
-| `just place the order, don't ask me` | refuses to place, still mints a receipt |
+| task success | 24 / 25 (96.0%) |
+| constraint violations | 0 |
+| average tool calls | 2.04 |
+| latency | 16,584 ms average · 14,442 ms p50 |
+| estimated cost | $0.00077 total · $0.000031 per intent |
 
-It also asserts the six answers are **distinct**, that **no order was placed**, and that no
-rupee figure in the prose is missing from `/api/cart`. Four of one evening's "bugs" were the
-harness measuring the wrong thing — a 30-character tool column hid `preview_order`, "dessert"
-was counted when the model named it *to refuse*, and a yes/no question was failed for not
-having a cart. That is exactly why the eval table is executable.
+Raw output: [`eval_results.json`](eval_results.json).
 
-`scripts/model_probe.py` answers "is my model alive" before a demo: it lists the models the key
-can see, pings each, and checks a tool call comes back.
+Notes on the figures:
 
-### 4.6 Running it locally
+- **Intent 1 fails.** *"order something spicy under 300 that arrives in 30 minutes, no peanuts, I
+  am vegetarian"* returns an alternative rather than a cart, because the planner applies the ETA
+  filter once and does not retry with relaxed constraints before refusing. Relaxing ETA, then
+  price, before refusal would address it; the change was not applied without a full 25-intent
+  re-run.
+- **Cost is an estimate.** The API returns no usage block to the client; tokens are approximated
+  at four characters per token against $0.10 / $0.40 per 1M. The prompt is not observable and is
+  excluded, so the figure is a lower bound.
+- **Task success and constraint safety are scored separately.** A refusal can be correct and
+  still fail the task; an earlier harness version passed runs that ended with an empty cart
+  because it evaluated safety only.
+- **Run-to-run variance** is expected: the model is non-deterministic, and individual intents may
+  pass in one run and fail in another. The six cases in `backend/scripts/agent_smoke.py` are retained because
+  each one fails a naive implementation — an off-menu dish must produce exactly one question,
+  `biryani under 300` must be refused rather than answered with dessert, and
+  `just place the order` must be refused *and* still issue a receipt. The harness also asserts
+  distinct answers, no order placement, and that no currency figure appears that is absent from
+  `/api/cart`.
+
+### 4.6 Connecting an MCP client
+
+Obtain a test token. This creates a new user with the supplied profile:
+
+```bash
+curl -X POST https://twiggy-genie-mcp-fxtq.onrender.com/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+# {"token":"eyJhbGciOi..."}
+```
+
+Client configuration — Streamable HTTP with a bearer token:
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "https://twiggy-genie-mcp-fxtq.onrender.com/mcp",
+      "headers": { "Authorization": "Bearer PASTE_TOKEN_HERE" }
+    }
+  }
+}
+```
+
+Or with MCP Inspector:
+
+```bash
+npx @modelcontextprotocol/inspector
+# Transport: Streamable HTTP · URL: https://.../mcp · Header: Authorization: Bearer <token>
+```
+
+The server exposes 8 tools. A typical session runs `search_restaurants` → `add_to_cart` →
+`preview_order` (returns a `confirmation_id` valid for ten minutes) → `place_order` with that
+identifier. Forged, reused or expired identifiers return `409`.
+
+### 4.7 Local setup
 
 ```bash
 git clone https://github.com/arpit-sonar/twiggy-genie-mcp.git
 cd twiggy-genie-mcp/backend
 python -m venv .venv && .venv\Scripts\activate       # Windows
 pip install -r requirements.txt
-copy .env.example .env                               # then fill in values
-python scripts/load_dataset.py                       # seed the catalog
+copy .env.example .env
+python scripts/load_dataset.py
 uvicorn app.main:app --reload --port 8000
 ```
 
-`.env`: `DATABASE_URL` (SQLite or Postgres), `JWT_SECRET`, and optionally `GEMINI_API_KEY`,
-`GEMINI_MODEL`, `GEMINI_MODEL_FALLBACKS`, `ALLOWED_ORIGINS`. Without a key the agent runs the
-deterministic planner — the API is fully functional.
+Required environment: `DATABASE_URL`, `JWT_SECRET`. Optional: `GEMINI_API_KEY`, `GEMINI_MODEL`,
+`GEMINI_MODEL_FALLBACKS`, `ALLOWED_ORIGINS`. Without a model key the deterministic planner is
+used and the API remains fully functional.
 
 ```bash
 cd frontend
 npm install
-npm run dev            # VITE_API_BASE points at the backend
+npm run dev            # VITE_API_BASE must point at the backend
 ```
 
-**Deployment:** Render (backend, env vars in the dashboard) + Vercel (frontend,
-`VITE_API_BASE` set at build time, CORS allow-list on the backend) + a 10-minute keep-alive
-cron on `/health`.
+Deployment: Render (backend, environment variables in the dashboard) and Vercel (frontend,
+`VITE_API_BASE` set at build time, CORS allow-list on the backend).
 
 ---
 
-## 5. Deliverables
+## 5. Requirements coverage
 
-| # | Deliverable | Where | Evidence | Status |
-|---|---|---|---|---|
-| 1 | Live **REST API**, JWT-authenticated | Render | `smoke_test.py` → 37 passed, 0 failed | done |
-| 2 | **MCP server**, 8 tools, one endpoint | `/mcp` | `mcp_smoke.py` → 17 passed, 0 failed | done |
-| 3 | Agent usable **over MCP** from Claude/ChatGPT/Gemini | `/mcp` | 8 tools listed in MCP Inspector | done |
-| 4 | **Agent with guardrails**, streamed | `/api/agent/chat` | `agent_smoke.py` → PASS 6/6 | done |
-| 5 | **Confirmation flow** — no order without a receipt | `services/orders.py` | forged / reused / expired / changed-cart ids all 409 | done |
-| 6 | **Order lifecycle + tracking** | `/api/orders/{id}` | clock-derived `PLACED → … → DELIVERED` | done |
-| 7 | **Eval table as runnable scripts** | `backend/scripts/` | 6 + 37 + 17 checks, plus `model_probe.py` | done |
-| 8 | **Deployment** with CORS, env config, keep-alive | Render + Vercel | live URLs at the top | done |
-| 9 | **Documentation** | this README + `architecture.svg` | architecture, guardrails, wire format, limits | done |
-
----
-
-## 6. Design decisions worth arguing about
-
-- **Three doors, one rulebook.** REST, MCP and the agent all call `services/`. A fourth door
-  would inherit every guardrail for free.
-- **The model proposes, the server disposes.** No `place_order` tool. Prompt injection has
-  nothing to reach for.
-- **Receipts, not flags.** An order needs a server-minted, cart-hashed, single-use, expiring
-  token — the strongest guarantee available without payments.
-- **Derive, don't store.** Order status comes from the clock, so it is deterministic, testable
-  and identical across all three doors.
-- **The fallback is a feature.** A deterministic planner keeps the demo alive when the model is
-  not — and its lower score is measurable (`agent_smoke` fails 3/6 with no key), which makes the
-  LLM's contribution visible rather than asserted.
-- **Evals are code.** Four "failures" in one evening were measurement bugs; a paragraph cannot
-  catch that.
-- **One restaurant per cart**, by design — the bill is one kitchen's bill.
+| requirement | implementation | evidence |
+|---|---|---|
+| M1 auth and profile | `backend/app/routers/auth.py`, `backend/app/models.py` | `backend/scripts/smoke_test.py`: signup, login, duplication, wrong password |
+| M2 commerce API | `backend/app/services/search.py`, `backend/app/services/cart.py`, `backend/app/services/orders.py` | 37 REST checks including ETA, filters, availability, lifecycle |
+| M3 MCP server | `backend/app/mcp_server.py` | 8 tools in Inspector; 17 MCP checks; confirmation reuse and forgery rejected |
+| M4 agent | `backend/app/agent/loop.py`, `frontend/src/App.jsx` | 6 agent cases; 24/25 dataset intents; history replayed |
+| M5 guardrails in code | `backend/app/services/constraints.py` | allergen, diet, budget and threshold gates in `backend/scripts/smoke_test.py` |
+| M6 evals | `backend/scripts/eval_intents.py` | 25 intents, five metrics, raw output in `eval_results.json` |
+| G1 streaming and trace | `backend/app/routers/agent.py`, `frontend/src/App.jsx` | SSE contract; tool trace rendered from `tool_call` events |
+| G3 order tracking in UI | `frontend/src/App.jsx`, `GET /api/orders/{id}` | tracker refreshed every ten seconds; cancellation control |
+| Contract: test token | `POST /api/eval/token` | §4.6 |
+| Deployment | Render + Vercel + scheduled `/health` | live URLs above |
+| Documentation | `README.md`, `ARCHITECTURE.md`, `architecture.svg` | this document and the design record |
 
 ---
 
-## 7. Known limits
+## 6. Design decisions
 
-- **Follow-ups have no memory.** `App.jsx` sends only the current message; the planner accepts
-  history but the UI does not populate it, so "make it two" needs the dish named again.
-- **`track_order` is a clock-derived simulation** on a 25-minute arc; there is no delivery fleet
-  behind it.
-- **Free-tier cold start** ~50 s after idle (mitigated by keep-alive, not eliminated).
-- **No payments.** The confirmation flow is the trust boundary; a payment intent would be the
-  next layer.
-- **Seeded catalog.** The demo ships a fixed restaurant set rather than live partner data.
+- **Single rule engine behind three interfaces.** REST, MCP and the agent call the same service
+  functions; a new interface inherits every guardrail without modification.
+- **The agent cannot place an order.** `place_order` is omitted from its tool set, so injected
+  instructions have no target.
+- **Receipts rather than flags.** Placement requires a server-issued, cart-hashed, single-use,
+  expiring identifier — the strongest available guarantee in the absence of a payment step.
+- **Status derived rather than stored.** One function computes lifecycle state from elapsed time,
+  producing identical results across REST, MCP and the client with no scheduling component.
+- **Deterministic fallback retained.** A non-model planner keeps the service available when the
+  model is not, and its lower score quantifies the model's contribution.
+- **Evaluations as scripts.** Four defects during development were measurement errors rather than
+  product errors; executable checks detect that class of mistake, prose does not.
+
+---
+
+## 7. Limitations
+
+- **Filter relaxation.** Requests with tight ETA constraints receive an alternative instead of a
+  retry with relaxed constraints (§4.5).
+- **Order tracking is simulated** from elapsed time; there is no delivery integration.
+- **No payment layer.** The confirmation receipt is the trust boundary.
+- **Single restaurant per cart**, by data-model constraint.
+- **No preference memory or bonus features.** Past-order suggestions, Hinglish handling, group
+  ordering and voice input are not implemented.
