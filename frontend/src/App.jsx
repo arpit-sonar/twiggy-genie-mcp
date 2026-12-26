@@ -1,4 +1,3 @@
-'
 import { useEffect, useRef, useState } from 'react'
 import { cancelOrder, getOrder, mintToken, placeOrder, streamChat } from './api.js'
 
