@@ -1,9 +1,6 @@
-// The two calls the Genie UI makes. Both carry the same bearer token as every
-// other endpoint -- identity is per-user, never a session cookie.
 
 const BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
 
-/** Mint a throwaway user + token for the demo (POST /api/eval/token). */
 export async function mintToken(profile = {}) {
   const res = await fetch(`${BASE}/api/eval/token`, {
     method: 'POST',
@@ -21,14 +18,8 @@ export async function mintToken(profile = {}) {
   return token
 }
 
-/**
- * Stream one agent turn.
- *
- * Why not EventSource: it can only do GET, and we need POST + an Authorization
- * header. So we use fetch() and parse the SSE frames ourselves. Frames are
- * separated by a blank line; `event:` names the type, `data:` is the JSON.
- */
-export async function streamChat({ message, token, onEvent, signal }) {
+
+export async function streamChat({ message, token, onEvent, signal, history }) {
   const res = await fetch(`${BASE}/api/agent/chat`, {
     method: 'POST',
     headers: {
@@ -36,7 +27,7 @@ export async function streamChat({ message, token, onEvent, signal }) {
       Authorization: `Bearer ${token}`,
       Accept: 'text/event-stream',
     },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, history: history || [] }),
     signal,
   })
   if (!res.ok || !res.body) {
@@ -73,7 +64,7 @@ export async function streamChat({ message, token, onEvent, signal }) {
   }
 }
 
-/** The user's YES: place the order with the receipt the agent minted. */
+
 export async function placeOrder({ token, confirmationId, confirmHighValue = false }) {
   const res = await fetch(`${BASE}/api/orders`, {
     method: 'POST',
@@ -103,6 +94,7 @@ export async function getOrder({ token, orderId }) {
   if (!res.ok) throw new Error(body.detail || `order ${res.status}`)
   return body
 }
+
 
 export async function cancelOrder({ token, orderId }) {
   const res = await fetch(`${BASE}/api/orders/${orderId}/cancel`, {
